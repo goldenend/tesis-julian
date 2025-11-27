@@ -1,0 +1,11 @@
+node_modules
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.env
+.vscode
+.git
+.gitignore
+.gitlab-ci.yml
+.DS_Store

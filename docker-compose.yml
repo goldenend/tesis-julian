@@ -1,0 +1,78 @@
+services:
+  ngix:
+    image: nginx:latest
+    container_name: cv_nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+
+  frontend:
+    ports:
+      - "4000:4000"
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: cv_frontend
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    hostname: rabbitmq
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: julian
+      RABBITMQ_DEFAULT_PASS: password
+    ports:
+      - "5672:5672"      # AMQP
+      - "15672:15672"    # Management UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmqctl", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    user: "0:0"
+    build:
+      context: ./backend_node
+      dockerfile: Dockerfile
+    container_name: cv_backend
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - RABBIT_URL=amqp://julian:password@rabbitmq:5672/%2F
+      - PORT=3000
+      - WEB_HOST=http://backend:3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - node_public_images:/usr/src/app/public/images
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./servidor_ia_imagenes
+      dockerfile: Dockerfile
+    container_name: cv_worker
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - RABBIT_URL=amqp://julian:password@rabbitmq:5672/%2F
+      - EXCHANGE=cv.topic
+      - QUEUE=inferencia.clasificacion
+    volumes:
+      - ./servidor_ia_imagenes/models:/usr/src/app/models:ro
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:
+  node_public_images:
